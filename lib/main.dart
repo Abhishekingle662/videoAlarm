@@ -1,29 +1,47 @@
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'alarm_screen.dart';
 import 'notification_service.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+final NotificationService notificationService = NotificationService(); // Single instance
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   tz.initializeTimeZones();
-  await NotificationService().init();
-  runApp(const MyApp());
+
+  // Define the callback here
+  void onNotificationTapped(NotificationResponse notificationResponse) {
+    final payload = notificationResponse.payload;
+    if (payload != null && payload.isNotEmpty) {
+      navigatorKey.currentState?.pushNamed('/alarm', arguments: payload);
+    }
+  }
+
+  await notificationService.init(onNotificationTapped: onNotificationTapped);
+
+  // Also check if the app was launched from a notification
+  final NotificationAppLaunchDetails? notificationAppLaunchDetails = await notificationService.flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails();
+  final String? initialPayload = notificationAppLaunchDetails?.notificationResponse?.payload;
+
+
+  runApp(MyApp(initialPayload: initialPayload));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String? initialPayload; // To handle terminated state
+  const MyApp({super.key, this.initialPayload});
 
   @override
   Widget build(BuildContext context) {
@@ -37,11 +55,20 @@ class MyApp extends StatelessWidget {
         cardColor: Colors.grey[900],
       ),
       home: const HomeScreen(),
-      routes: {
-        '/alarm': (context) {
-          final String videoPath = ModalRoute.of(context)!.settings.arguments as String;
-          return AlarmScreen(videoPath: videoPath);
-        },
+      onGenerateRoute: (settings) {
+        if (settings.name == '/alarm') {
+          final videoPath = settings.arguments as String;
+          return MaterialPageRoute(
+            builder: (context) => AlarmScreen(videoPath: videoPath),
+          );
+        }
+        // Handle initial route from terminated state
+        if (initialPayload != null && initialPayload!.isNotEmpty) {
+          return MaterialPageRoute(
+            builder: (context) => AlarmScreen(videoPath: initialPayload!),
+          );
+        }
+        return null;
       },
     );
   }
@@ -58,7 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
   TimeOfDay? _alarmTime;
   String? _videoPath;
   bool _isAlarmEnabled = false;
-  final NotificationService _notificationService = NotificationService();
   String _currentTime = '';
   late Timer _timer;
 
@@ -68,21 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _requestPermissions();
     _loadSavedData();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) => _updateTime());
-    _configureNotificationListener();
   }
 
-  void _configureNotificationListener() {
-    _notificationService.flutterLocalNotificationsPlugin
-        .getNotificationAppLaunchDetails()
-        .then((details) {
-      if (details != null && details.didNotificationLaunchApp) {
-        final payload = details.notificationResponse?.payload;
-        if (payload != null && payload.isNotEmpty) {
-          navigatorKey.currentState?.pushNamed('/alarm', arguments: payload);
-        }
-      }
-    });
-  }
 
   @override
   void dispose() {
@@ -120,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _requestPermissions() async {
-    await [Permission.storage, Permission.notification].request();
+     await [Permission.storage, Permission.notification, Permission.scheduleExactAlarm, Permission.accessMediaLocation].request();
   }
 
   Future<void> _pickVideo() async {
@@ -162,18 +175,12 @@ class _HomeScreenState extends State<HomeScreen> {
         scheduledTime = scheduledTime.add(const Duration(days: 1));
       }
 
-      _notificationService.scheduleFullScreenAlarm(
-        0, 
-        'Time to wake up!', 
-        'Your video is playing.', 
-        scheduledTime,
-        _videoPath!
-      );
+      notificationService.scheduleFullScreenAlarm(scheduledTime, _videoPath!); // Correct call
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Alarm set for ${DateFormat('HH:mm').format(scheduledTime)}')),
       );
     } else {
-      _notificationService.cancelAlarm(0);
+      notificationService.cancelAlarm(); // Correct call
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Alarm canceled')),
       );
@@ -208,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _buildCard(
               icon: Icons.video_library,
               title: 'Video',
-              subtitle: _videoPath != null ? '${File(_videoPath!).path.split('/').last}' : 'No video selected',
+              subtitle: _videoPath != null ? File(_videoPath!).path.split('/').last : 'No video selected',
               onTap: _pickVideo,
             ),
             const SizedBox(height: 16),
@@ -254,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Switch(
               value: _isAlarmEnabled,
               onChanged: _toggleAlarm,
-              activeColor: Colors.green,
+              activeThumbColor: Colors.green,
             ),
           ),
         ],
@@ -262,3 +269,4 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+

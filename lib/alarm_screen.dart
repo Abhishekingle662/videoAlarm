@@ -1,9 +1,9 @@
-import 'dart:io';
 
-import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'package:chewie/chewie.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'dart:io';
 
 class AlarmScreen extends StatefulWidget {
   final String videoPath;
@@ -11,7 +11,7 @@ class AlarmScreen extends StatefulWidget {
   const AlarmScreen({super.key, required this.videoPath});
 
   @override
-  State<AlarmScreen> createState() => _AlarmScreenState();
+  _AlarmScreenState createState() => _AlarmScreenState();
 }
 
 class _AlarmScreenState extends State<AlarmScreen> {
@@ -28,6 +28,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
       autoPlay: true,
       looping: true,
       showControls: false,
+      fullScreenByDefault: true,
     );
   }
 
@@ -44,26 +45,19 @@ class _AlarmScreenState extends State<AlarmScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          Chewie(controller: _chewieController),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.all(32.0),
+          Chewie(
+            controller: _chewieController,
+          ),
+          Positioned(
+            bottom: 50,
+            left: 0,
+            right: 0,
+            child: Center(
               child: ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 48.0,
-                    vertical: 24.0,
-                  ),
-                ),
-                child: const Text(
-                  'Stop Alarm',
-                  style: TextStyle(fontSize: 24.0, color: Colors.white),
-                ),
+                child: const Text('Stop Alarm'),
               ),
             ),
           ),
